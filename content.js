@@ -100,7 +100,11 @@
     link.dataset.watchboxNav=action;link.append(actionIcon(action),text);
   }
   const miniNavigation=navigation.cloneNode(true);miniNavigation.id='watchbox-mini-sidebar';
-  for(const link of miniNavigation.querySelectorAll('a'))link.removeAttribute('id');
+  for(const link of miniNavigation.querySelectorAll('a')) {
+    link.removeAttribute('id');
+    link.title=link.textContent;
+    link.setAttribute('aria-label',link.textContent);
+  }
   const expandedSections=new Set();
   function syncSidebar() {
     for(const [nav,selector] of [[navigation,'ytd-guide-renderer #sections'],[miniNavigation,'ytd-mini-guide-renderer #items']]) {

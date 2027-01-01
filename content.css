@@ -55,6 +55,8 @@ html:not([data-watchbox-disabled]) #guide[persistent] ytd-guide-renderer{pointer
 :is(#watchbox-sidebar,#watchbox-mini-sidebar) a:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
 #watchbox-mini-sidebar a{height:74px;flex-direction:column;justify-content:center;gap:6px;padding:12px 0 10px;font-size:10px;line-height:14px}
 #watchbox-mini-sidebar .watchbox-nav-label{flex:0}
+ytd-mini-guide-renderer[rail] #watchbox-mini-sidebar a{height:40px;margin-bottom:2px;padding:0;border-radius:9999px}
+ytd-mini-guide-renderer[rail] #watchbox-mini-sidebar .watchbox-nav-label{display:none}
 html[data-watchbox-disabled] :is(#watchbox-sidebar,#watchbox-mini-sidebar){display:none!important}
 
 /* Keep native navigation links beside independent channel-list disclosures. */
@@ -77,3 +79,4 @@ html:not([data-watchbox-disabled]) ytd-guide-renderer #footer,
 html:not([data-watchbox-disabled]) ytd-mini-guide-renderer #items>:not(#watchbox-mini-sidebar):not(:has(a:is([href="/feed/subscriptions"],[href="/feed/you"]))){display:none!important}
 /* Inbox owns the selection even when YouTube retains an active native header. */
 html:not([data-watchbox-disabled]):has(#watchbox-sidebar [data-watchbox-nav=inbox][aria-current=page]) [data-watchbox-section]>#header ytd-guide-entry-renderer[active]{background-color:transparent!important}
+html:not([data-watchbox-disabled]) #watchbox-mini-sidebar:has([data-watchbox-nav=inbox][aria-current=page]) ~ ytd-mini-guide-entry-renderer[rail][is-active]{--ytd-guide-brand-fill:transparent;--ytd-guide-brand-tonal-rim:transparent}

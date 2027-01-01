@@ -665,6 +665,43 @@ test('empty space below the persistent sidebar passes pointer input to the page'
   assert.equal(pointer(drawer),'auto','Temporary overlay drawers must keep their native backdrop behavior');
   assert.equal(pointer(drawer.querySelector('#contentContainer')),'auto');
 });
+test('Watchbox matches YouTube’s icon-only rail and keeps both shortcuts named',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const guide=p.doc.querySelector('ytd-mini-guide-renderer');
+  guide.setAttribute('rail','');guide.setAttribute('no-labels','');
+  for(const link of guide.querySelectorAll('#watchbox-mini-sidebar a')) {
+    const style=p.dom.window.getComputedStyle(link);
+    assert.equal(style.height,'40px',link.textContent);
+    assert.equal(style.marginBottom,'2px');
+    assert.equal(style.padding,'0px');
+    assert.equal(style.justifyContent,'center');
+    assert.equal(p.dom.window.getComputedStyle(link.querySelector('.watchbox-nav-label')).display,'none');
+    assert.equal(link.getAttribute('aria-label'),link.textContent);
+    assert.equal(link.title,link.textContent);
+  }
+  assert.equal(shown(p,'#watchbox-sidebar .watchbox-nav-label'),true);
+  guide.removeAttribute('rail');guide.removeAttribute('no-labels');
+  assert.equal(shown(p,'#watchbox-mini-sidebar .watchbox-nav-label'),true);
+  assert.equal(p.dom.window.getComputedStyle(guide.querySelector('a')).height,'74px');
+});
+test('Inbox suppresses the native rail selection only while Inbox is current',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const guide=p.doc.querySelector('ytd-mini-guide-renderer');
+  guide.setAttribute('rail','');
+  guide.querySelector('#items').insertAdjacentHTML('beforeend','<ytd-mini-guide-entry-renderer is-active brand-style rail><a href="/feed/subscriptions">Subscriptions</a></ytd-mini-guide-entry-renderer>');
+  await new Promise(resolve=>setTimeout(resolve,150));
+  const native=guide.querySelector('[is-active]');
+  // YouTube paints the selected background and border on separate layers.
+  const highlight=()=>['--ytd-guide-brand-fill','--ytd-guide-brand-tonal-rim'].map(name=>p.dom.window.getComputedStyle(native).getPropertyValue(name));
+  assert.deepEqual(highlight(),['transparent','transparent']);
+  native.querySelector('a').click();
+  assert.deepEqual(highlight(),['','']);
+  guide.querySelector('[data-watchbox-nav=inbox]').click();
+  assert.deepEqual(highlight(),['transparent','transparent']);
+  await p.setPreferences({enabled:false});
+  assert.deepEqual(highlight(),['','']);
+  assert.equal(native.hasAttribute('is-active'),true);
+});
 test('compact navigation retains the native Subscriptions shortcut alongside Inbox',async t=>{
   const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
   p.doc.querySelector('ytd-mini-guide-renderer #items').insertAdjacentHTML('beforeend','<ytd-mini-guide-entry-renderer id="native-mini-subscriptions"><a href="/feed/subscriptions">Subscriptions</a></ytd-mini-guide-entry-renderer><ytd-mini-guide-entry-renderer id="native-mini-home"><a href="/">Home</a></ytd-mini-guide-entry-renderer>');
