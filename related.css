@@ -10,12 +10,14 @@
 
 :root[data-watchbox-hide-explore-trending] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(a:is([href^="/feed/explore"], [href^="/feed/trending"])),
 :root[data-watchbox-hide-explore-trending] a.yt-simple-endpoint:is([href^="/feed/explore"], [href^="/feed/trending"]),
-:root[data-watchbox-hide-explore-trending] ytd-guide-section-renderer:has(a[href^="/feed/storefront"]),
+:root[data-watchbox-hide-explore-trending] ytd-guide-section-renderer:not(:has([data-watchbox-section])):has(a[href^="/feed/storefront"]),
 :root[data-watchbox-hide-explore-trending] ytd-browse:is([page-subtype="explore"], [page-subtype="trending"]) { display: none !important; }
 
-:root[data-watchbox-hide-more-from-you-tube] ytd-guide-section-renderer:has(a:is([href="/premium"], [href^="https://music.youtube.com"], [href^="https://www.youtubekids.com"], [href^="https://youtubekids.com"])) { display: none !important; }
+:root[data-watchbox-hide-more-from-you-tube] ytd-guide-section-renderer:not(:has([data-watchbox-section])):has(a:is([href="/premium"], [href^="https://music.youtube.com"], [href^="https://www.youtubekids.com"], [href^="https://youtubekids.com"])) { display: none !important; }
 
-:root[data-watchbox-hide-subscriptions] :is(ytd-guide-section-renderer, ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(a[href^="/feed/subscriptions"]),
+:root[data-watchbox-hide-subscriptions] ytd-guide-section-renderer:not(:has([data-watchbox-section=you])):has(a[href^="/feed/subscriptions"]),
+:root[data-watchbox-hide-subscriptions] [data-watchbox-section=subscriptions],
+:root[data-watchbox-hide-subscriptions] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(a[href^="/feed/subscriptions"]),
 :root[data-watchbox-hide-subscriptions] a[href^="/feed/subscriptions"],
 :root[data-watchbox-hide-subscriptions] ytd-browse[page-subtype="subscriptions"] { display: none !important; }
 

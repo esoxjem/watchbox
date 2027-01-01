@@ -51,6 +51,10 @@ html:not([data-watchbox-disabled]) #guide[persistent] ytd-guide-renderer{pointer
 :is(#watchbox-sidebar,#watchbox-mini-sidebar) a:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
 :is(#watchbox-sidebar,#watchbox-mini-sidebar) a[aria-current=page]{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1));font-weight:500}
 :is(#watchbox-sidebar,#watchbox-mini-sidebar) svg{width:24px;height:24px;flex-shrink:0}
+/* Fill the outer shape and keep the tray edge or clock hands visible. */
+[data-watchbox-nav][aria-current=page] svg>:first-child{fill:currentColor}
+[data-watchbox-nav][aria-current=page] svg>:last-child{stroke:var(--yt-spec-base-background,#fff)}
+html[dark] [data-watchbox-nav][aria-current=page] svg>:last-child{stroke:var(--yt-spec-base-background,#0f0f0f)}
 .watchbox-nav-label{flex:1}
 :is(#watchbox-sidebar,#watchbox-mini-sidebar) a:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
 #watchbox-mini-sidebar a{height:74px;flex-direction:column;justify-content:center;gap:6px;padding:12px 0 10px;font-size:10px;line-height:14px}
@@ -66,10 +70,15 @@ html[data-watchbox-disabled] :is(#watchbox-sidebar,#watchbox-mini-sidebar){displ
 /* Custom guide children may not inherit YouTube's scoped theme variables. */
 html[dark] :is(#watchbox-sidebar,#watchbox-mini-sidebar) a,html[dark] .watchbox-section-toggle{color:var(--yt-spec-text-primary,#f1f1f1)}
 .watchbox-section-arrow{font-size:24px;line-height:24px}.watchbox-section-toggle[aria-expanded=true] .watchbox-section-arrow{transform:rotate(90deg)}
-html:not([data-watchbox-disabled]) [data-watchbox-section]>#header{position:relative;padding-right:40px}
+html:not([data-watchbox-disabled]) [data-watchbox-section]>#header{position:relative}
+html:not([data-watchbox-disabled]) [data-watchbox-section]>#header:not(:has(#expander-collapser-button)){padding-right:40px}
 html:not([data-watchbox-disabled]) [data-watchbox-section]>#header :is(a,yt-formatted-string){font-size:14px!important}
-html:not([data-watchbox-disabled]) [data-watchbox-section]>#header .arrow-icon{display:none!important}
-html:not([data-watchbox-disabled]) [data-watchbox-section][data-watchbox-collapsed]>#section-items{display:none!important}
+html:not([data-watchbox-disabled]) [data-watchbox-section]>#header :is(.arrow-icon,#expander-collapser-button){display:none!important}
+/* The shared guide wraps each list in a separate native collapse animation. */
+html:not([data-watchbox-disabled]) [data-watchbox-section][data-watchbox-collapsed]>:is(#section-items,#section-items-wrapper){display:none!important}
+html:not([data-watchbox-disabled]) [data-watchbox-section]:not([data-watchbox-collapsed])>#section-items-wrapper{visibility:visible!important;grid-template-rows:1fr!important}
+html:not([data-watchbox-disabled]) [data-watchbox-section]:not([data-watchbox-collapsed])>#section-items-wrapper>#section-items>*{opacity:1!important}
+html:not([data-watchbox-disabled]) ytd-guide-renderer[fox-layout] ytd-guide-section-renderer>#items>:not([data-watchbox-section]),
 html:not([data-watchbox-disabled]) ytd-guide-section-renderer>#items:has(>[data-watchbox-section][data-watchbox-collapsed])>:not([data-watchbox-section]){display:none!important}
 html[data-watchbox-disabled] .watchbox-section-toggle{display:none!important}
 html:not([data-watchbox-disabled]) ytd-guide-section-renderer[data-watchbox-empty-section]{display:none!important}
@@ -78,5 +87,9 @@ html:not([data-watchbox-disabled]) ytd-guide-renderer #sections>:not(#watchbox-s
 html:not([data-watchbox-disabled]) ytd-guide-renderer #footer,
 html:not([data-watchbox-disabled]) ytd-mini-guide-renderer #items>:not(#watchbox-mini-sidebar):not(:has(a:is([href="/feed/subscriptions"],[href="/feed/you"]))){display:none!important}
 /* Inbox owns the selection even when YouTube retains an active native header. */
-html:not([data-watchbox-disabled]):has(#watchbox-sidebar [data-watchbox-nav=inbox][aria-current=page]) [data-watchbox-section]>#header ytd-guide-entry-renderer[active]{background-color:transparent!important}
+html:not([data-watchbox-disabled]):has(#watchbox-sidebar [data-watchbox-nav=inbox][aria-current=page]) ytd-guide-entry-renderer[active]:is([data-watchbox-section],[data-watchbox-section]>#header *){background-color:transparent!important;--ytd-guide-brand-fill:transparent;--ytd-guide-brand-tonal-rim:transparent}
 html:not([data-watchbox-disabled]) #watchbox-mini-sidebar:has([data-watchbox-nav=inbox][aria-current=page]) ~ ytd-mini-guide-entry-renderer[rail][is-active]{--ytd-guide-brand-fill:transparent;--ytd-guide-brand-tonal-rim:transparent}
+/* YouTube draws a solid icon for both views of /feed/subscriptions. */
+html:not([data-watchbox-disabled]):has([data-watchbox-nav=inbox][aria-current=page]) [data-watchbox-native-nav=subscriptions] .guide-icon svg[viewBox="0 0 24 24"]>path:only-child{
+  d:path("M4 3Q4 1 6 1H18Q20 1 20 3Z M3 5H21Q23 5 23 7V20Q23 22 21 22H3Q1 22 1 20V7Q1 5 3 5Z M3 7V20H21V7Z M10 10V17L16 13.5Z");
+}

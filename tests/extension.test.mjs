@@ -96,7 +96,7 @@ test('the release package identifies itself as Watchbox in the browser', () => {
   const manifest=JSON.parse(readFileSync('manifest.json','utf8'));
   const pkg=JSON.parse(readFileSync('package.json','utf8'));
   const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-  assert.equal(manifest.version,'0.3.3');
+  assert.equal(manifest.version,'0.3.4');
   assert.equal(pkg.version,manifest.version);
   assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].version,manifest.version);
@@ -315,6 +315,23 @@ test('library navigation lives at the top of expanded and compact sidebars witho
   assert.equal(p.doc.querySelector('#watchbox-toast').parentElement,p.doc.body);
   assert.equal(p.dom.window.getComputedStyle(p.doc.querySelector('#watchbox-toast')).position,'fixed');
 });
+test('only the current Watchbox destination has a filled icon in both guides',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const links=[...p.doc.querySelectorAll('[data-watchbox-nav]')];
+  // Give JSDOM a concrete foreground to resolve SVG currentColor against.
+  for(const link of links)link.style.color='#243648';
+  const filled=()=>links.filter(link=>{
+    const shape=p.dom.window.getComputedStyle(link.querySelector('svg > :first-child'));
+    return shape.fill===shape.color;
+  }).map(link=>link.textContent);
+  assert.deepEqual(filled(),['Inbox','Inbox']);
+  await openAll(p);
+  assert.deepEqual(filled(),[]);
+  p.dom.window.history.pushState({},'','/playlist?list=WL');
+  p.doc.dispatchEvent(new p.dom.window.Event('yt-navigate-finish'));
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.deepEqual(filled(),['Watch later','Watch later']);
+});
 test('sidebar controls stay readable when YouTube switches themes without inherited color variables',async t=>{
   const p=await youtube(feedCard);t.after(()=>p.dom.window.close());
   p.doc.querySelector('ytd-guide-renderer #sections').insertAdjacentHTML('beforeend',guideGroup('Subscriptions','/feed/subscriptions')+guideGroup('You','/feed/you'));
@@ -501,9 +518,11 @@ test('Inbox clears stale native section highlights and restores them outside Inb
   }
   await new Promise(resolve=>setTimeout(resolve,150));
   const headers=p.doc.querySelectorAll('[data-watchbox-section] #header-entry');
+  headers[0].setAttribute('brand-style','');
   for(const header of headers)assert.equal(p.dom.window.getComputedStyle(header).backgroundColor,'rgb(230, 230, 230)');
   p.doc.querySelector('#watchbox-inbox').click();await tick();
   assert.equal(p.doc.querySelector('#watchbox-inbox').getAttribute('aria-current'),'page');
+  for(const name of ['--ytd-guide-brand-fill','--ytd-guide-brand-tonal-rim'])assert.equal(p.dom.window.getComputedStyle(headers[0]).getPropertyValue(name),'transparent');
   for(const header of headers) {
     assert.equal(p.dom.window.getComputedStyle(header).backgroundColor,'rgba(0, 0, 0, 0)','Inbox must be the only highlighted top-level link');
     assert.equal(p.dom.window.getComputedStyle(header.querySelector('yt-formatted-string')).fontWeight,'500','Clearing the selection must preserve the native section heading weight');
@@ -514,6 +533,91 @@ test('Inbox clears stale native section highlights and restores them outside Inb
   p.doc.querySelector('#watchbox-inbox').click();await tick();
   await p.setPreferences({enabled:false});
   for(const header of headers)assert.equal(p.dom.window.getComputedStyle(header).backgroundColor,'rgb(230, 230, 230)');
+});
+test('a menu header without a link does not interrupt Inbox or later guide entries',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const sections=p.doc.querySelector('ytd-guide-renderer #sections');
+  sections.innerHTML=guideGroup('More','').replace(' href=""','')+guideGroup('You','/feed/you');
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.equal(p.doc.querySelector('#watchbox-inbox').getAttribute('aria-current'),'page');
+  assert.ok(sections.querySelector('[data-watchbox-section=you] .watchbox-section-toggle'));
+  assert.equal(sections.querySelectorAll('.watchbox-section-toggle').length,1);
+});
+function sharedGuide(p) {
+  const guide=p.doc.querySelector('ytd-guide-renderer');
+  guide.setAttribute('fox-layout','');
+  const section=guide.querySelector('ytd-guide-section-renderer');
+  const items=section.querySelector('#items');
+  items.innerHTML='<ytd-guide-entry-renderer><a href="/">Home</a></ytd-guide-entry-renderer>';
+  for(const [label,href] of [['You','/feed/you'],['Subscriptions','/feed/subscriptions'],['More',null]]) {
+    const group=p.doc.createElement('ytd-guide-collapsible-section-entry-renderer');
+    group.setAttribute('is-collapsible','');
+    group.innerHTML=`<div id="header"><ytd-guide-entry-renderer id="header-entry"><a ${href?`href="${href}"`:''}>${label}</a></ytd-guide-entry-renderer>
+      <button id="expander-collapser-button" aria-controls="section-items"></button></div>
+      <div id="section-items-wrapper"><div id="section-items">${href?'<a href="/@creator">Creator</a>':'<a href="/feed/storefront">Movies</a><a href="/premium">Premium</a>'}</div></div>`;
+    items.append(group);
+  }
+  return section;
+}
+test('filtering More or Explore keeps the shared You and Subscriptions section visible',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const section=sharedGuide(p);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  for(const settings of [{hideExploreTrending:true},{hideMoreFromYouTube:true},{}]) {
+    await p.setPreferences(settings);
+    assert.notEqual(p.dom.window.getComputedStyle(section).display,'none',JSON.stringify(settings));
+    const visible=[...section.querySelector('#items').children].filter(el=>p.dom.window.getComputedStyle(el).display!=='none');
+    assert.deepEqual(visible.map(el=>el.querySelector('a').textContent),['Subscriptions','You']);
+  }
+});
+test('the signed-out guide keeps the direct Subscriptions link without a disclosure',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const guide=p.doc.querySelector('ytd-guide-renderer');
+  guide.setAttribute('fox-layout','');
+  const section=guide.querySelector('ytd-guide-section-renderer');
+  section.querySelector('#items').innerHTML='<ytd-guide-entry-renderer active brand-style><a href="/feed/subscriptions">Subscriptions</a></ytd-guide-entry-renderer>';
+  await new Promise(resolve=>setTimeout(resolve,150));
+  const row=section.querySelector('ytd-guide-entry-renderer');
+  assert.notEqual(p.dom.window.getComputedStyle(section).display,'none');
+  assert.notEqual(p.dom.window.getComputedStyle(row).display,'none');
+  assert.equal(p.dom.window.getComputedStyle(row).getPropertyValue('--ytd-guide-brand-fill'),'transparent');
+  assert.equal(row.querySelector('button'),null);
+  row.querySelector('a').click();await tick();
+  assert.equal(row.querySelector('a').getAttribute('aria-current'),'page');
+});
+test('Hide Subscriptions leaves You accessible in the shared guide',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const section=sharedGuide(p);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  await p.setPreferences({hideSubscriptions:true});
+  assert.notEqual(p.dom.window.getComputedStyle(section).display,'none');
+  assert.equal(shown(p,'[data-watchbox-section=you]'),true);
+  assert.equal(shown(p,'[data-watchbox-section=subscriptions]'),false);
+});
+test('shared guide disclosures expand independently without exposing other menu entries',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const section=sharedGuide(p);
+  const style=p.doc.createElement('style');
+  style.textContent='[is-collapsible] #header{padding:0} [is-collapsible] #section-items-wrapper{visibility:hidden;grid-template-rows:0fr} [is-collapsible] #section-items>a{opacity:0}';
+  p.doc.head.prepend(style);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  const groups=section.querySelectorAll('[data-watchbox-section]');
+  assert.equal(groups.length,2);
+  for(const group of groups) {
+    assert.equal(p.dom.window.getComputedStyle(group.querySelector('#expander-collapser-button')).display,'none','Only one arrow per header');
+    assert.equal(p.dom.window.getComputedStyle(group.querySelector('#header')).paddingRight,'0px','The native row already reserves space for the arrow');
+    const toggle=group.querySelector('.watchbox-section-toggle');
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    toggle.click();
+    assert.equal(p.dom.window.getComputedStyle(group.querySelector('#section-items-wrapper')).visibility,'visible');
+    assert.equal(p.dom.window.getComputedStyle(group.querySelector('#section-items').firstElementChild).opacity,'1');
+  }
+  const items=section.querySelector('#items');
+  for(const entry of [items.firstElementChild,items.lastElementChild])assert.equal(p.dom.window.getComputedStyle(entry).display,'none');
+  await p.setPreferences({enabled:false});
+  assert.notEqual(p.dom.window.getComputedStyle(items.lastElementChild).display,'none');
+  assert.notEqual(p.dom.window.getComputedStyle(groups[0].querySelector('#expander-collapser-button')).display,'none');
+  assert.equal(p.dom.window.getComputedStyle(groups[0].querySelector('#section-items-wrapper')).visibility,'hidden');
 });
 test('native Subscriptions and You groups start collapsed with accessible disclosure buttons',async t=>{
   const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
@@ -527,6 +631,7 @@ test('native Subscriptions and You groups start collapsed with accessible disclo
     assert.equal(button.getAttribute('aria-label'),`Expand ${label}`);
     assert.equal(button.textContent,'›','Only the arrow belongs in the collapse button');
     assert.equal(button.closest('a'),null,'The arrow must be a separate keyboard target');
+    assert.equal(p.dom.window.getComputedStyle(group.querySelector('#header')).paddingRight,'40px','Legacy rows need space for the arrow');
     assert.notEqual(p.dom.window.getComputedStyle(group.querySelector('#header')).display,'none','Keep the native navigation link visible');
     assert.equal(group.querySelector('#header').querySelector('a').getAttribute('href'),index?'/feed/you':'/feed/subscriptions');
     assert.equal(p.dom.window.getComputedStyle(button).width,'40px');
@@ -701,6 +806,24 @@ test('Inbox suppresses the native rail selection only while Inbox is current',as
   await p.setPreferences({enabled:false});
   assert.deepEqual(highlight(),['','']);
   assert.equal(native.hasAttribute('is-active'),true);
+});
+test('Inbox outlines the active Subscriptions icon without replacing YouTube’s drawing',async t=>{
+  const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);
+  const guide=p.doc.querySelector('ytd-mini-guide-renderer #items');
+  guide.insertAdjacentHTML('beforeend',`<ytd-mini-guide-entry-renderer is-active>
+    <a href="/feed/subscriptions"><yt-icon class="guide-icon"><svg viewBox="0 0 24 24"><path d="M1 5H23V22H1Z"/></svg></yt-icon></a>
+  </ytd-mini-guide-entry-renderer>`);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  const path=guide.querySelector('.guide-icon path');
+  const drawing=()=>p.dom.window.getComputedStyle(path).d;
+  assert.match(drawing(),/^path\(/,'The native solid icon needs an outline in Inbox');
+  path.closest('a').click();
+  assert.equal(drawing(),'none','Subscriptions uses its original filled SVG');
+  guide.querySelector('[data-watchbox-nav=inbox]').click();
+  assert.match(drawing(),/^path\(/);
+  await p.setPreferences({enabled:false});
+  assert.equal(drawing(),'none');
+  assert.equal(path.getAttribute('d'),'M1 5H23V22H1Z');
 });
 test('compact navigation retains the native Subscriptions shortcut alongside Inbox',async t=>{
   const p=await youtube();t.after(()=>p.dom.window.close());pageCSS(p);

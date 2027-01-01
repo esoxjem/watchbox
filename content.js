@@ -111,13 +111,15 @@
       const host=document.querySelector(selector);
       if(host && nav.parentElement!==host)host.prepend(nav);
     }
-    for(const group of document.querySelectorAll('ytd-guide-renderer ytd-guide-collapsible-section-entry-renderer')) {
-      const header=group.querySelector('#header'),link=header?.querySelector('a');
-      const key=link && {'/feed/subscriptions':'subscriptions','/feed/you':'you'}[new URL(link.href).pathname];
+    for(const group of document.querySelectorAll('ytd-guide-renderer ytd-guide-collapsible-section-entry-renderer, ytd-guide-renderer[fox-layout] ytd-guide-section-renderer>#items>ytd-guide-entry-renderer')) {
+      const header=group.querySelector('#header');
+      const link=header?.querySelector('a') || group.querySelector(':scope > a');
+      const key=link && {'/feed/subscriptions':'subscriptions','/feed/you':'you'}[link.pathname];
       if(!key)continue;
       if(key==='subscriptions')link.dataset.watchboxNativeNav=key;
-      if(group.querySelector('.watchbox-section-toggle'))continue;
-      group.dataset.watchboxSection=key;group.toggleAttribute('data-watchbox-collapsed',!expandedSections.has(key));
+      group.dataset.watchboxSection=key;
+      if(!header || group.querySelector('.watchbox-section-toggle'))continue;
+      group.toggleAttribute('data-watchbox-collapsed',!expandedSections.has(key));
       const button=document.createElement('button');button.type='button';button.className='watchbox-section-toggle';button.setAttribute('aria-expanded',String(expandedSections.has(key)));
       const label=link.textContent.trim();button.setAttribute('aria-label',`${expandedSections.has(key)?'Collapse':'Expand'} ${label}`);
       const arrow=document.createElement('span');arrow.className='watchbox-section-arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
@@ -131,6 +133,10 @@
       header.append(button);
     }
     if(WatchboxPreferences.resolve(preferences).enabled) {
+      // The new guide puts both destinations inside one section, with You first.
+      const subscriptions=navigation.parentElement?.querySelector('[data-watchbox-section=subscriptions]');
+      const you=navigation.parentElement?.querySelector('[data-watchbox-section=you]');
+      if(subscriptions && you && subscriptions.parentElement===you.parentElement && subscriptions.nextElementSibling!==you)you.before(subscriptions);
       for(const nav of [navigation,miniNavigation]) {
         const host=nav.parentElement;if(!host)continue;
         if(host.firstElementChild!==nav)host.prepend(nav);
