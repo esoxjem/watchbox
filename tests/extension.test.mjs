@@ -96,7 +96,7 @@ test('the release package identifies itself as Watchbox in the browser', () => {
   const manifest=JSON.parse(readFileSync('manifest.json','utf8'));
   const pkg=JSON.parse(readFileSync('package.json','utf8'));
   const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-  assert.equal(manifest.version,'0.3.6');
+  assert.equal(manifest.version,'0.3.7');
   assert.equal(pkg.version,manifest.version);
   assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].version,manifest.version);
@@ -976,6 +976,35 @@ test('returning from Watch later updates recycled card identities when YouTube c
   assert.equal(p.saved().items.find(item=>item.id==='aircAruvnKk').status,'queue');
   assert.equal(p.saved().items.find(item=>item.id==='h6fcK_fRYaI').status,'inbox');
 });
+test('a playlist reusing a dismissed video card appears without video actions',async t=>{
+  const p=await youtube(feedCard);t.after(()=>p.dom.window.close());pageCSS(p);
+  const card=p.doc.querySelector('ytd-rich-item-renderer'),link=card.querySelector('a');
+  card.querySelector('[data-watchbox-action="archive"]').click();await tick();
+  assert.equal(shown(p,'ytd-rich-item-renderer'),false);
+
+  link.href='/playlist?list=PL123';
+  await new Promise(resolve=>setTimeout(resolve,200));
+  assert.equal(shown(p,'ytd-rich-item-renderer'),true,'The playlist must be visible');
+  assert.equal(card.hasAttribute('data-watchbox-id'),false);
+  assert.equal(card.querySelector('.watchbox-card-actions, .watchbox-thumbnail-shade'),null);
+  assert.equal(p.saved().items[0].status,'archive');
+
+  link.href='/watch?v=aircAruvnKk';
+  await new Promise(resolve=>setTimeout(resolve,200));
+  assert.equal(shown(p,'ytd-rich-item-renderer'),false,'The original video remains dismissed');
+  assert.equal(card.querySelectorAll('.watchbox-card-actions').length,1);
+  assert.equal(card.querySelectorAll('.watchbox-thumbnail-shade').length,1);
+});
+test('a recycled video card can become a playlist without a video title link',async t=>{
+  const p=await youtube(feedCard);t.after(()=>p.dom.window.close());pageCSS(p);
+  const card=p.doc.querySelector('ytd-rich-item-renderer');
+  card.querySelector('[data-watchbox-action="archive"]').click();await tick();
+  card.innerHTML='<a href="/playlist?list=PL123">Playlist</a>';
+  await new Promise(resolve=>setTimeout(resolve,200));
+  assert.equal(shown(p,'ytd-rich-item-renderer'),true);
+  assert.equal(card.hasAttribute('data-watchbox-id'),false);
+  assert.equal(card.querySelector('a').textContent,'Playlist');
+});
 test('entering Inbox rescans native cards even without a YouTube navigation or observed DOM change',async t=>{
   const p=await youtube(feedCard,'https://www.youtube.com/feed/subscriptions');t.after(()=>p.dom.window.close());
   p.doc.querySelector('ytd-rich-item-renderer a').firstChild.data='Updated subscription title';
@@ -1298,6 +1327,35 @@ test('subscriptions do not show caught up over native loading placeholders', asy
   p.doc.dispatchEvent(new p.dom.window.Event('yt-navigate-finish'));
   await new Promise(resolve=>setTimeout(resolve,150));
   assert.equal(empty.hidden,true,'A cached subscriptions grid must not show the message on another route');
+});
+test('Inbox follows a loading placeholder beside the grid when YouTube hides or restores it', async t => {
+  const p=await youtube();t.after(()=>p.dom.window.close());
+  const empty=p.doc.querySelector('#watchbox-inbox-empty');
+  const loader=p.doc.createElement('div');loader.id='subscriptions-page-skeleton';
+  p.doc.querySelector('ytd-rich-grid-renderer').before(loader);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.equal(empty.hidden,true);
+  for(const hidden of [true,false]) {
+    loader.hidden=hidden;
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(empty.hidden,!hidden,'Show All caught up only while the placeholder is hidden');
+  }
+});
+test('Inbox follows CSS visibility changes on a loader and its container', async t => {
+  const p=await youtube('<style>.loaded{display:none}</style><div><ytd-ghost-grid-renderer>Loading</ytd-ghost-grid-renderer></div>');
+  t.after(()=>p.dom.window.close());
+  const empty=p.doc.querySelector('#watchbox-inbox-empty'),loader=p.doc.querySelector('ytd-ghost-grid-renderer');
+  assert.equal(empty.hidden,true);
+  for(const hidden of [true,false]) {
+    loader.parentElement.classList.toggle('loaded',hidden);
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(empty.hidden,!hidden,'The container controls whether the loader is displayed');
+  }
+  for(const hidden of [true,false]) {
+    loader.style.visibility=hidden?'hidden':'visible';
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(empty.hidden,!hidden,'The loader can also change its own visibility');
+  }
 });
 test('hidden continuation skeletons do not suppress the caught-up inbox at the cutoff', async t => {
   const p=await youtube(feedCard+'<ytd-rich-item-renderer><a id="video-title-link" href="/watch?v=h6fcK_fRYaI">Old video</a><span class="ytContentMetadataViewModelMetadataText">2w ago</span></ytd-rich-item-renderer><ytd-continuation-item-renderer><div id="ghost-cards"><ytd-ghost-grid-renderer>Loading</ytd-ghost-grid-renderer></div></ytd-continuation-item-renderer>');t.after(()=>p.dom.window.close());pageCSS(p);

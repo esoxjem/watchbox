@@ -23,6 +23,7 @@
   toast.addEventListener('focusout',event=>{toastFocused=toast.contains(event.relatedTarget);dismissLater();});
   const shelf=document.createElement('section');shelf.id='watchbox-saved-shelf';shelf.hidden=true;
   const inboxEmpty=document.createElement('section');inboxEmpty.id='watchbox-inbox-empty';inboxEmpty.hidden=true;inboxEmpty.setAttribute('role','status');
+  const loadingObserver=new MutationObserver(schedule);
   const autoplay=document.createElement('button');autoplay.id='watchbox-watch-later-autoplay';autoplay.className='ytp-button ytp-autonav-toggle delhi-fast-follow-autonav-toggle';autoplay.type='button';autoplay.setAttribute('role','switch');
   autoplay.dataset.priority='3';autoplay.dataset.tooltipTargetId='ytp-autonav-toggle-button';
   // Let YouTube render its own track, thumb, icons and responsive size variants.
@@ -333,9 +334,19 @@
     const remainingIds=new Set(remaining.map(card=>card.dataset.watchboxId));
     const returned=location.pathname==='/feed/subscriptions'?state.items.filter(item=>item.status==='inbox' && item.returnedToInbox && !savingIds.has(item.id) && !remainingIds.has(item.id)):[];
     renderLibrary(returned);
-    const inboxCount=options.enabled && location.pathname==='/feed/subscriptions' && grid?remainingIds.size+returned.length:state.items.filter(item=>item.status==='inbox').length;
-    const loadingMore=[...browse?.querySelectorAll('ytd-ghost-grid-renderer, #subscriptions-page-skeleton, ytd-continuation-item-renderer')||[]].some(element=>elementVisible(element));
-    inboxEmpty.hidden=!(options.enabled && location.pathname==='/feed/subscriptions' && view==='inbox' && grid && !loadingMore && !inboxCount);
+    loadingObserver.disconnect();
+    if(!options.enabled || location.pathname!=='/feed/subscriptions' || view!=='inbox' || !grid || remainingIds.size || returned.length) {
+      inboxEmpty.hidden=true;
+      return;
+    }
+    // YouTube can hide a loader or its container without removing either from the page.
+    const loaders=[...browse.querySelectorAll('ytd-ghost-grid-renderer, #subscriptions-page-skeleton, ytd-continuation-item-renderer')];
+    for(const loader of loaders) {
+      for(let node=loader;node!==browse;node=node.parentElement) {
+        loadingObserver.observe(node,{attributeFilter:['hidden','class','style']});
+      }
+    }
+    inboxEmpty.hidden=loaders.some(loader=>elementVisible(loader) && getComputedStyle(loader).visibility==='visible');
   }
   function notify(message,undoable=false) {
     if(!message)return;
@@ -415,11 +426,13 @@
       document.documentElement.toggleAttribute('data-watchbox-feed',Boolean(grid) && location.pathname!=='/watch');
       if(grid && shelf.parentElement!==grid.parentElement) {grid.before(shelf);grid.after(inboxEmpty);}
       const metadataUpdates=[],knownIds=new Set(state.items.map(item=>item.id));
+      const staleCards=new Set(browse?.querySelectorAll('[data-watchbox-id]'));
       for(const link of browse?.querySelectorAll(titleLinks)||[]) {
         if(link.closest('#watchbox-saved-shelf'))continue;
         const id=WatchboxCore.videoId(link.href);
         const card=link.closest('ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-video-renderer')||link.closest('yt-lockup-view-model');
         if(!id || !card) continue;
+        staleCards.delete(card);
         if(knownIds.has(id))metadataUpdates.push(videoFor(link,card));
         card.dataset.watchboxId=id;
         const existing=card.querySelector('.watchbox-card-actions');
@@ -444,6 +457,13 @@
           actions.append(button);
         }
         thumbnailShade(card);card.append(actions);positionThumbnailControls(card);cardResize?.observe(card);
+      }
+      // YouTube can reuse a video renderer for a playlist with no video link.
+      for(const card of staleCards) {
+        cardResize?.unobserve(card);
+        card.removeAttribute('data-watchbox-id');
+        card.removeAttribute('data-watchbox-hidden');
+        for(const overlay of card.querySelectorAll(':scope > .watchbox-card-actions, :scope > .watchbox-thumbnail-shade'))overlay.remove();
       }
       if(location.pathname==='/feed/subscriptions') {
         const refreshMetadata=current=>{
@@ -475,7 +495,7 @@
     update();
   });
   const observer=new MutationObserver(records=>{
-    // Only watch visibility inside native grids. Watchbox updates its own empty state outside them.
+    // Shelf visibility affects pagination. Ignore Watchbox's own empty state outside the grid.
     if(records.some(record=>record.attributeName!=='hidden' || record.target.closest('ytd-rich-grid-renderer, ytd-grid-renderer')))schedule();
   });
   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['href','hidden']});
