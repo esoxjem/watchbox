@@ -315,14 +315,17 @@
       }
     }
     for(const grid of document.querySelectorAll('ytd-rich-grid-renderer, ytd-grid-renderer')) {
-      const reachedLimit=options.enabled && location.pathname==='/feed/subscriptions' && view==='inbox' && [...grid.querySelectorAll('[data-watchbox-id]')].some(card=>isYouTubeVideoPastInboxLimit(card,options.inboxDays));
-      grid.toggleAttribute('data-watchbox-age-limit',reachedLimit);
       // A filtered shelf can leave a full-width, zero-height flex item between cards.
       for(const section of grid.querySelectorAll(':scope > #contents > ytd-rich-section-renderer')) {
         const children=section.querySelector(':scope > #content')?.children;
         const hidden=options.enabled && location.pathname==='/feed/subscriptions' && view==='inbox' && Boolean(children?.length) && [...children].every(child=>child.hidden || getComputedStyle(child).display==='none');
         section.toggleAttribute('data-watchbox-hidden',hidden);
       }
+      // The age filter already hid the card itself. Only its ancestors tell us if the shelf is visible.
+      const reachedLimit=options.enabled && location.pathname==='/feed/subscriptions' && view==='inbox' &&
+        [...grid.querySelectorAll('[data-watchbox-id]')].some(card=>
+          isYouTubeVideoPastInboxLimit(card,options.inboxDays) && elementVisible(card.parentElement,grid));
+      grid.toggleAttribute('data-watchbox-age-limit',reachedLimit);
     }
     const browse=[...document.querySelectorAll('ytd-browse')].find(element=>!element.hidden);
     const grid=browse?.querySelector('ytd-rich-grid-renderer, ytd-grid-renderer');
@@ -471,7 +474,11 @@
     if(changes.watchboxPreferences){preferences=changes.watchboxPreferences.newValue||{};schedule();}
     update();
   });
-  const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['href']});
+  const observer=new MutationObserver(records=>{
+    // Only watch visibility inside native grids. Watchbox updates its own empty state outside them.
+    if(records.some(record=>record.attributeName!=='hidden' || record.target.closest('ytd-rich-grid-renderer, ytd-grid-renderer')))schedule();
+  });
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['href','hidden']});
   const titleObserver=new MutationObserver(syncTitle);titleObserver.observe(document.head,{childList:true,subtree:true,characterData:true});
   await sync();
 })();

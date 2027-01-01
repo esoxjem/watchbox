@@ -96,7 +96,7 @@ test('the release package identifies itself as Watchbox in the browser', () => {
   const manifest=JSON.parse(readFileSync('manifest.json','utf8'));
   const pkg=JSON.parse(readFileSync('package.json','utf8'));
   const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-  assert.equal(manifest.version,'0.3.5');
+  assert.equal(manifest.version,'0.3.6');
   assert.equal(pkg.version,manifest.version);
   assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].version,manifest.version);
@@ -1255,6 +1255,33 @@ test('subscriptions wait for pagination before declaring the inbox caught up', a
   grid.insertAdjacentHTML('beforeend',feedCard.replaceAll('aircAruvnKk','pnv5iKB2hl4'));
   await new Promise(resolve=>setTimeout(resolve,200));
   assert.equal(empty.hidden,true,'A newly loaded subscription must replace the empty state');
+});
+test('an old video in a hidden Shorts shelf does not end Inbox pagination', async t => {
+  const old=feedCard.replace('aircAruvnKk','sI8NsYIyQ2A').replace('</ytd-rich-item-renderer>','<span class="ytContentMetadataViewModelMetadataText">1 month ago</span></ytd-rich-item-renderer>');
+  const shelf=`<ytd-rich-section-renderer><div id="content"><ytd-rich-shelf-renderer is-shorts>${old}</ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>`;
+  const p=await youtube(`<div id="contents">${feedCard}${shelf}<ytd-continuation-item-renderer>Loading more</ytd-continuation-item-renderer></div>`);
+  t.after(()=>p.dom.window.close());pageCSS(p);
+  p.doc.querySelector('[data-watchbox-action="archive"]').click();await tick();
+  assert.equal(shown(p,'ytd-rich-section-renderer'),false);
+  assert.equal(shown(p,'ytd-continuation-item-renderer'),true,'The next page can still contain recent videos');
+  assert.equal(p.doc.querySelector('#watchbox-inbox-empty').hidden,true);
+  const more=p.doc.querySelector('ytd-continuation-item-renderer');
+  more.insertAdjacentHTML('beforebegin',feedCard.replace('aircAruvnKk','h6fcK_fRYaI'));
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.equal(shown(p,'[data-watchbox-id="h6fcK_fRYaI"]'),true);
+});
+test('Inbox rechecks pagination when YouTube hides or restores a loaded shelf', async t => {
+  const old=feedCard.replace('</ytd-rich-item-renderer>','<span class="ytContentMetadataViewModelMetadataText">2 weeks ago</span></ytd-rich-item-renderer>');
+  const p=await youtube(`<div id="contents"><ytd-rich-section-renderer><div id="content"><ytd-rich-shelf-renderer>${old}</ytd-rich-shelf-renderer></div></ytd-rich-section-renderer><ytd-continuation-item-renderer>Loading more</ytd-continuation-item-renderer></div>`);
+  t.after(()=>p.dom.window.close());pageCSS(p);
+  const shelf=p.doc.querySelector('ytd-rich-shelf-renderer'),empty=p.doc.querySelector('#watchbox-inbox-empty');
+  assert.equal(empty.hidden,false);
+  for(const hidden of [true,false]) {
+    shelf.hidden=hidden;
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(shown(p,'ytd-continuation-item-renderer'),hidden);
+    assert.equal(empty.hidden,hidden);
+  }
 });
 test('subscriptions do not show caught up over native loading placeholders', async t => {
   const p=await youtube('<ytd-ghost-grid-renderer>Loading subscriptions</ytd-ghost-grid-renderer>');t.after(()=>p.dom.window.close());
