@@ -96,7 +96,7 @@ test('the release package identifies itself as Watchbox in the browser', () => {
   const manifest=JSON.parse(readFileSync('manifest.json','utf8'));
   const pkg=JSON.parse(readFileSync('package.json','utf8'));
   const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-  assert.equal(manifest.version,'0.3.4');
+  assert.equal(manifest.version,'0.3.5');
   assert.equal(pkg.version,manifest.version);
   assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].version,manifest.version);

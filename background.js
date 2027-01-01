@@ -14,6 +14,8 @@
   });
 
   async function visitInbox(request) {
+    // Watch pages also fetch the Home URL while a video is open.
+    if (request.type !== 'main_frame') return;
     if (!Number.isInteger(request.tabId) || request.tabId < 0) return;
     let destination;
     try { destination = new URL(request.url); } catch { return; }
@@ -30,6 +32,6 @@
 
   browser.webRequest.onBeforeRequest.addListener(visitInbox, {
     urls: ['https://youtube.com/', 'https://youtube.com/?*', 'https://www.youtube.com/', 'https://www.youtube.com/?*'],
-    types: ['main_frame', 'sub_frame', 'xmlhttprequest']
+    types: ['main_frame']
   });
 })();

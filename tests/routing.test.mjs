@@ -30,9 +30,17 @@ test('Home requests redirect to Inbox in the background before a content script 
   }
   assert.deepEqual(p.updates,Array.from({length:3},()=>({tabId:7,url:'https://www.youtube.com/feed/subscriptions#watchbox-inbox'})));
   assert.equal(p.reads(),1,'Request handling must use cached preferences');
-  assert.ok(p.filter().types.includes('main_frame'));
-  assert.ok(p.filter().types.includes('xmlhttprequest'));
+  assert.deepEqual([...p.filter().types],['main_frame']);
   assert.ok(p.filter().urls.every(url=>/^https:\/\/(www\.)?youtube\.com\//.test(url)),'Only the existing YouTube hosts may be observed');
+});
+
+test('background requests to Home from a watch page leave the video open',async()=>{
+  const p=background();
+  const watch='https://www.youtube.com/watch?v=aircAruvnKk';
+  // Zen reports the watch page's own fetch with frameId 0, just like a navigation.
+  await p.request()({url:'https://youtube.com/',documentUrl:watch,tabId:7,type:'xmlhttprequest',frameId:0});
+  await p.request()({url:'https://www.youtube.com/?app=desktop',documentUrl:watch,tabId:7,type:'sub_frame',frameId:1});
+  assert.deepEqual(p.updates,[]);
 });
 
 test('background routing validates the destination and tab before navigating',async()=>{
@@ -86,7 +94,7 @@ test('a setting changed during background startup wins over an older storage sna
 
 test('background storage failure preserves Home until a later preference change',async()=>{
   const p=background(undefined,async()=>{throw Error('Storage unavailable');});
-  const home=()=>p.request()({url:'https://www.youtube.com/',tabId:7});
+  const home=()=>p.request()({url:'https://www.youtube.com/',tabId:7,type:'main_frame',frameId:0});
   await assert.doesNotReject(home());
   assert.deepEqual(p.updates,[]);
   p.change({watchboxPreferences:{newValue:redirectPreferences}});
